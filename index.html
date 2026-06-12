@@ -1,0 +1,325 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Alphabet Tug of War - Selection Bar Proof</title>
+    <style>
+        :root {
+            --bg-color: #f4f3f0;
+            --board-bg: #e8e6e1;
+            --lane-bg: #dbd8cf;           
+            --mist-blue: #617385;         
+            --smoky-rose: #a87979;        
+            --sage-green: #7d8a70;        
+            --text-dark: #2b2b2b;
+            --text-light: #fefefe;
+            --locked-gray: #8c8982;
+            
+            --rose-line: #a66f6f;         
+            --sage-line: #6d7a64;         
+            --center-line: #3a3a3a;       
+        }
+
+        html, body {
+            height: 100%;
+            margin: 0;
+            padding: 0;
+            overflow: hidden;
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+            background-color: var(--bg-color);
+            color: var(--text-dark);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            /* ★ 終極魔改：底部留出 50px 的安全緩衝，專門用來裝實體鍵盤的選字 UI 欄 */
+            padding: 12px 12px 50px 12px; 
+            box-sizing: border-box;
+        }
+
+        .header-container {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            width: 100%;
+            max-width: 1300px;
+            margin-bottom: 12px;
+            gap: 20px;
+            flex-shrink: 0; 
+        }
+
+        .scoreboard {
+            display: flex;
+            align-items: center;
+            background: var(--board-bg);
+            padding: 10px 20px;
+            border-radius: 14px;
+            box-shadow: 0 4px 12px rgba(0,0,0,0.05);
+            gap: 20px;
+        }
+
+        .team-box { text-align: center; min-width: 110px; }
+        .team-input {
+            background: transparent;
+            border: none;
+            border-bottom: 2px dashed #b5b2ab;
+            color: var(--text-dark);
+            font-size: 16px;
+            font-weight: 700;
+            text-align: center;
+            width: 100px;
+            outline: none;
+            padding: 2px;
+        }
+        
+        .team-box.red-team .team-input { border-bottom-color: var(--smoky-rose); color: var(--smoky-rose); }
+        .team-box.green-team .team-input { border-bottom-color: var(--sage-green); color: var(--sage-green); }
+
+        .score-number { font-size: 28px; font-weight: 700; margin-top: 2px; }
+        .score-vs { font-size: 13px; color: #a19e95; font-weight: bold; }
+
+        .input-section { display: flex; align-items: center; gap: 10px; flex-grow: 1; max-width: 500px; }
+        input[type="text"] {
+            flex-grow: 1;
+            padding: 12px 18px;
+            font-size: 16px;
+            border: 2px solid #dedbd3;
+            border-radius: 12px;
+            background-color: var(--board-bg);
+            color: var(--text-dark);
+            text-align: center;
+            outline: none;
+            font-weight: 600;
+        }
+        input[type="text"].red-turn { border-color: var(--smoky-rose); box-shadow: 0 0 10px rgba(168,121,121,0.3); }
+        input[type="text"].green-turn { border-color: var(--sage-green); box-shadow: 0 0 10px rgba(125,138,112,0.3); }
+
+        .undo-btn {
+            padding: 12px 16px;
+            font-size: 15px;
+            background: var(--board-bg);
+            color: var(--text-dark);
+            border: none;
+            border-radius: 12px;
+            cursor: pointer;
+            font-weight: 600;
+            box-shadow: 0 2px 5px rgba(0,0,0,0.05);
+        }
+        .undo-btn:hover { background: #dedbd3; }
+        .undo-btn:disabled { opacity: 0.4; cursor: not-allowed; box-shadow: none; }
+
+        .battlefield {
+            display: flex;
+            width: 100%;
+            max-width: 1300px;
+            background: var(--board-bg);
+            border-radius: 20px;
+            padding: 15px;
+            box-sizing: border-box;
+            gap: 5px;
+            justify-content: space-between;
+            
+            flex-grow: 1;      
+            height: 0;         
+            box-shadow: 0 8px 24px rgba(0,0,0,0.04);
+        }
+
+        .lane {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            background: var(--lane-bg);
+            border-radius: 10px;
+            position: relative;
+            align-items: center;
+            padding: 15px 0; 
+            box-sizing: border-box;
+        }
+
+        .lane.completed { background: #cfcbc0; opacity: 0.5; }
+
+        .rope-v-track {
+            position: absolute;
+            top: 15px;
+            bottom: 15px;
+            width: 2px;
+            background: rgba(0,0,0,0.06);
+        }
+
+        .grid-line {
+            position: absolute;
+            left: 10%;                    
+            width: 80%;                  
+            height: 4px;                  
+            border-radius: 2px;           
+            z-index: 2;
+        }
+
+        .grid-line.center-line {
+            left: 22.5%;                  
+            width: 55%;      
+            height: 4px;                  
+            border-radius: 2px;
+            z-index: 3;
+        }
+
+        .letter-node {
+            position: absolute;
+            left: 50%;
+            top: 50%;
+            transform: translate(-50%, -50%);
+            width: 30px;
+            height: 30px;
+            background: var(--mist-blue);
+            color: var(--text-light);
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-weight: 700;
+            font-size: 15px;
+            box-shadow: 0 4px 10px rgba(0,0,0,0.15);
+            transition: top 0.25s cubic-bezier(0.25, 0.46, 0.45, 0.94), background-color 0.2s;
+            z-index: 5;
+        }
+
+        .letter-node.locked { background: var(--locked-gray) !important; text-decoration: line-through; }
+        .log-bar { margin-top: 5px; font-size: 14px; color: #4a463d; font-weight: 600; height: 18px; flex-shrink: 0; }
+    </style>
+</head>
+<body>
+    <div class="header-container">
+        <div class="scoreboard">
+            <div class="team-box red-team">
+                <input type="text" class="team-input" id="teamLeftName" value="ROSE">
+                <div class="score-number" id="leftScore">0</div>
+            </div>
+            <div class="score-vs">vs</div>
+            <div class="team-box green-team">
+                <input type="text" class="team-input" id="teamRightName" value="SAGE">
+                <div class="score-number" id="rightScore">0</div>
+            </div>
+        </div>
+        <div class="input-section">
+            <input type="text" id="wordInput" placeholder="Enter words to play..." autocomplete="off">
+            <button class="undo-btn" id="undoBtn" disabled>↩ Undo</button>
+        </div>
+    </div>
+    
+    <div class="battlefield" id="battlefield"></div>
+    
+    <div class="log-bar" id="logBar">Ready to play!</div>
+
+    <script>
+        const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('');
+        const battlefield = document.getElementById('battlefield');
+        const wordInput = document.getElementById('wordInput');
+        const logBar = document.getElementById('logBar');
+        const undoBtn = document.getElementById('undoBtn');
+        const teamLeftInput = document.getElementById('teamLeftName');
+        const teamRightInput = document.getElementById('teamRightName');
+        const leftScoreDisplay = document.getElementById('leftScore');
+        const rightScoreDisplay = document.getElementById('rightScore');
+
+        let letterPositions = {}, letterLocked = {}, leftScore = 0, rightScore = 0, isRedTurn = true, historyStack = [];
+        const MOVE_STEP = 12.5;
+
+        alphabet.forEach(letter => {
+            letterPositions[letter] = 50; 
+            letterLocked[letter] = false;
+
+            const lane = document.createElement('div');
+            lane.className = 'lane';
+            lane.id = `lane-${letter}`;
+
+            let inner = `<div class="rope-v-track"></div>`;
+            
+            const gridConfigs = [
+                {p: 12.5, c: 'var(--rose-line)'}, {p: 25, c: 'var(--rose-line)'}, 
+                {p: 37.5, c: 'var(--rose-line)'}, {p: 50, c: 'var(--center-line)', isCenter: true}, 
+                {p: 62.5, c: 'var(--sage-line)'}, {p: 75, c: 'var(--sage-line)'}, 
+                {p: 87.5, c: 'var(--sage-line)'}
+            ];
+
+            gridConfigs.forEach(g => {
+                inner += `<div class="grid-line ${g.isCenter ? 'center-line' : ''}" style="top: ${g.p}%; background: ${g.c};"></div>`;
+            });
+
+            inner += `<div class="letter-node" id="node-${letter}">${letter}</div>`;
+            lane.innerHTML = inner;
+            battlefield.appendChild(lane);
+        });
+
+        function updateTurnUI() {
+            wordInput.placeholder = `It's ${isRedTurn ? teamLeftInput.value : teamRightInput.value}'s turn!`;
+            wordInput.className = isRedTurn ? 'red-turn' : 'green-turn';
+        }
+
+        teamLeftInput.addEventListener('input', updateTurnUI);
+        teamRightInput.addEventListener('input', updateTurnUI);
+        updateTurnUI();
+
+        wordInput.addEventListener('keydown', function(e) {
+            if (e.key === 'Enter') {
+                const word = wordInput.value.trim().toUpperCase();
+                wordInput.value = '';
+                if (!word) return;
+
+                const validLetters = word.split('').filter(c => alphabet.includes(c));
+                if (validLetters.length === 0 || validLetters.every(l => letterLocked[l])) return;
+
+                historyStack.push({letterPositions: {...letterPositions}, letterLocked: {...letterLocked}, leftScore, rightScore, isRedTurn, logText: logBar.innerText});
+                undoBtn.disabled = false;
+
+                let moved = [];
+                validLetters.forEach(l => {
+                    if (letterLocked[l]) return;
+                    const node = document.getElementById(`node-${l}`), lane = document.getElementById(`lane-${l}`);
+                    
+                    if (isRedTurn) {
+                        letterPositions[l] = Math.max(letterPositions[l] - MOVE_STEP, 0);
+                        node.style.top = `${letterPositions[l]}%`;
+                        node.style.backgroundColor = 'var(--smoky-rose)';
+                        if (letterPositions[l] === 0) {
+                            letterLocked[l] = true; leftScore++; leftScoreDisplay.innerText = leftScore;
+                            lane.classList.add('completed'); node.classList.add('locked'); node.innerText = '✓';
+                        }
+                    } else {
+                        letterPositions[l] = Math.min(letterPositions[l] + MOVE_STEP, 100);
+                        node.style.top = `${letterPositions[l]}%`;
+                        node.style.backgroundColor = 'var(--sage-green)';
+                        if (letterPositions[l] === 100) {
+                            letterLocked[l] = true; rightScore++; rightScoreDisplay.innerText = rightScore;
+                            lane.classList.add('completed'); node.classList.add('locked'); node.innerText = '✓';
+                        }
+                    }
+                    moved.push(l);
+                    if (!letterLocked[l]) setTimeout(() => node.style.backgroundColor = 'var(--mist-blue)', 500);
+                });
+
+                logBar.innerText = `${isRedTurn ? '🌸' : '🌿'} Played "${word}", moved [ ${moved.join(', ')} ]`;
+                isRedTurn = !isRedTurn;
+                updateTurnUI();
+            }
+        });
+
+        undoBtn.addEventListener('click', () => {
+            const state = historyStack.pop();
+            letterPositions = state.letterPositions; letterLocked = state.letterLocked; leftScore = state.leftScore; rightScore = state.rightScore; isRedTurn = state.isRedTurn;
+            leftScoreDisplay.innerText = leftScore; rightScoreDisplay.innerText = rightScore;
+            logBar.innerText = `↩️ Undo | ` + state.logText;
+            alphabet.forEach(l => {
+                const node = document.getElementById(`node-${l}`), lane = document.getElementById(`lane-${l}`);
+                node.style.top = `${letterPositions[l]}%`;
+                if (letterLocked[l]) { lane.classList.add('completed'); node.classList.add('locked'); node.innerText = '✓'; }
+                else { lane.classList.remove('completed'); node.classList.remove('locked'); node.innerText = l; node.style.backgroundColor = 'var(--mist-blue)'; }
+            });
+            updateTurnUI();
+            if (historyStack.length === 0) undoBtn.disabled = true;
+        });
+    </script>
+</body>
+</html>
