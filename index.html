@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-    <title>Alphabet Tug of War - Selection Bar Proof</title>
+    <title>Alphabet Tug of War</title>
     <style>
         :root {
             --bg-color: #f4f3f0;
@@ -19,6 +19,7 @@
             --rose-line: #a66f6f;         
             --sage-line: #6d7a64;         
             --center-line: #3a3a3a;       
+            --danger-red: #c95d5d;
         }
 
         html, body {
@@ -35,7 +36,7 @@
             display: flex;
             flex-direction: column;
             align-items: center;
-            /* ★ 終極魔改：底部留出 50px 的安全緩衝，專門用來裝實體鍵盤的選字 UI 欄 */
+            /* ★ 底部留出 50px 的安全緩衝，專門用來裝實體鍵盤的選字 UI 欄 */
             padding: 12px 12px 50px 12px; 
             box-sizing: border-box;
         }
@@ -93,9 +94,23 @@
             text-align: center;
             outline: none;
             font-weight: 600;
+            transition: all 0.2s ease;
         }
         input[type="text"].red-turn { border-color: var(--smoky-rose); box-shadow: 0 0 10px rgba(168,121,121,0.3); }
         input[type="text"].green-turn { border-color: var(--sage-green); box-shadow: 0 0 10px rgba(125,138,112,0.3); }
+        
+        /* ⚠️ 輸入重複單字時的警告抖動效果 */
+        input[type="text"].invalid-shake {
+            border-color: var(--danger-red) !important;
+            box-shadow: 0 0 12px rgba(201, 93, 93, 0.5) !important;
+            animation: shake 0.3s ease-in-out;
+        }
+
+        @keyframes shake {
+            0%, 100% { transform: translateX(0); }
+            20%, 60% { transform: translateX(-6px); }
+            40%, 80% { transform: translateX(6px); }
+        }
 
         .undo-btn {
             padding: 12px 16px;
@@ -121,7 +136,6 @@
             box-sizing: border-box;
             gap: 5px;
             justify-content: space-between;
-            
             flex-grow: 1;      
             height: 0;         
             box-shadow: 0 8px 24px rgba(0,0,0,0.04);
@@ -152,7 +166,7 @@
         .grid-line {
             position: absolute;
             left: 10%;                    
-            width: 80%;                  
+            width: 80%;                   
             height: 4px;                  
             border-radius: 2px;           
             z-index: 2;
@@ -160,7 +174,7 @@
 
         .grid-line.center-line {
             left: 22.5%;                  
-            width: 55%;      
+            width: 55%;       
             height: 4px;                  
             border-radius: 2px;
             z-index: 3;
@@ -225,6 +239,8 @@
         const rightScoreDisplay = document.getElementById('rightScore');
 
         let letterPositions = {}, letterLocked = {}, leftScore = 0, rightScore = 0, isRedTurn = true, historyStack = [];
+        // 🧠 背景記憶：使用 Set 結構記錄用過的單字
+        let usedWords = new Set(); 
         const MOVE_STEP = 12.5;
 
         alphabet.forEach(letter => {
@@ -265,15 +281,46 @@
         wordInput.addEventListener('keydown', function(e) {
             if (e.key === 'Enter') {
                 const word = wordInput.value.trim().toUpperCase();
-                wordInput.value = '';
                 if (!word) return;
 
-                const validLetters = word.split('').filter(c => alphabet.includes(c));
-                if (validLetters.length === 0 || validLetters.every(l => letterLocked[l])) return;
+                // ⚠️ 1. 檢查背景記憶，若單字已被使用過則跳出警告並擋下
+                if (usedWords.has(word)) {
+                    logBar.innerText = `⚠️ "${word}" has already been used!`;
+                    logBar.style.color = 'var(--danger-red)';
+                    wordInput.classList.add('invalid-shake');
+                    setTimeout(() => {
+                        wordInput.classList.remove('invalid-shake');
+                        logBar.style.color = '#4a463d';
+                    }, 1000);
+                    return;
+                }
 
-                historyStack.push({letterPositions: {...letterPositions}, letterLocked: {...letterLocked}, leftScore, rightScore, isRedTurn, logText: logBar.innerText});
+                // 2. 檢查是否有可移動的有效字母
+                const validLetters = word.split('').filter(c => alphabet.includes(c));
+                if (validLetters.length === 0 || validLetters.every(l => letterLocked[l])) {
+                    wordInput.value = '';
+                    return;
+                }
+
+                // 清空輸入框
+                wordInput.value = '';
+
+                // 3. 保存 Undo 狀態（包含當前 usedWords 的快照）
+                historyStack.push({
+                    letterPositions: {...letterPositions}, 
+                    letterLocked: {...letterLocked}, 
+                    leftScore, 
+                    rightScore, 
+                    isRedTurn, 
+                    usedWords: new Set(usedWords),
+                    logText: logBar.innerText
+                });
                 undoBtn.disabled = false;
 
+                // 4. 將該單字加入背景記憶
+                usedWords.add(word);
+
+                // 5. 執行拔河移動邏輯
                 let moved = [];
                 validLetters.forEach(l => {
                     if (letterLocked[l]) return;
@@ -306,17 +353,37 @@
             }
         });
 
+        // ↩️ Undo 復原邏輯
         undoBtn.addEventListener('click', () => {
+            if (historyStack.length === 0) return;
             const state = historyStack.pop();
-            letterPositions = state.letterPositions; letterLocked = state.letterLocked; leftScore = state.leftScore; rightScore = state.rightScore; isRedTurn = state.isRedTurn;
-            leftScoreDisplay.innerText = leftScore; rightScoreDisplay.innerText = rightScore;
+            
+            letterPositions = state.letterPositions; 
+            letterLocked = state.letterLocked; 
+            leftScore = state.leftScore; 
+            rightScore = state.rightScore; 
+            isRedTurn = state.isRedTurn;
+            usedWords = state.usedWords; // 同步復原背景單字記憶
+            
+            leftScoreDisplay.innerText = leftScore; 
+            rightScoreDisplay.innerText = rightScore;
             logBar.innerText = `↩️ Undo | ` + state.logText;
+            
             alphabet.forEach(l => {
                 const node = document.getElementById(`node-${l}`), lane = document.getElementById(`lane-${l}`);
                 node.style.top = `${letterPositions[l]}%`;
-                if (letterLocked[l]) { lane.classList.add('completed'); node.classList.add('locked'); node.innerText = '✓'; }
-                else { lane.classList.remove('completed'); node.classList.remove('locked'); node.innerText = l; node.style.backgroundColor = 'var(--mist-blue)'; }
+                if (letterLocked[l]) { 
+                    lane.classList.add('completed'); 
+                    node.classList.add('locked'); 
+                    node.innerText = '✓'; 
+                } else { 
+                    lane.classList.remove('completed'); 
+                    node.classList.remove('locked'); 
+                    node.innerText = l; 
+                    node.style.backgroundColor = 'var(--mist-blue)'; 
+                }
             });
+
             updateTurnUI();
             if (historyStack.length === 0) undoBtn.disabled = true;
         });
